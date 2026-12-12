@@ -1,7 +1,7 @@
 /* Шумомер Промвент — интерфейс. Расчёт — dsp.js, файлы — files.js, съём отсчётов — worklet.js. */
 (function () {
   'use strict';
-  var VERSION = '0.1.0';
+  var VERSION = '0.1.1';
   var FS = 48000;                 // частота дискретизации записи и WAV (требование программы анализа Промвент)
   var LIVE_N = 32768, LIVE_HOP = 8192;
   var D = window.ShumDSP, F = window.ShumFiles;
@@ -285,8 +285,11 @@
     dirty = false;
     var k = K(), spec = live.spectrum(avg), t = D.totals(spec), unit = k === null ? 'дБFS' : 'дБ';
     var add = k === null ? 0 : k;
-    $('vLA').textContent = fmt(t.LA + add); $('uLA').textContent = k === null ? 'дБFS(A)' : 'дБА';
-    $('vLC').textContent = fmt(t.LC + add) + (k === null ? ' дБFS' : ' дБС'); $('vLZ').textContent = fmt(t.LZ + add) + (k === null ? ' дБFS' : ' дБ');
+    // крупно — выбранная коррекция (A/C/Z), мелко — две другие
+    var WU = { A: ['дБА', 'дБFS(A)'], C: ['дБС', 'дБFS(C)'], Z: ['дБ', 'дБFS(Z)'] };
+    var oth = ['A', 'C', 'Z'].filter(function (w) { return w !== wsel; });
+    $('vLA').textContent = fmt(t['L' + wsel] + add); $('uLA').textContent = WU[wsel][k === null ? 1 : 0];
+    oth.forEach(function (w, j) { $('nO' + (j + 1)).textContent = 'L' + w; $('vO' + (j + 1)).textContent = fmt(t['L' + w] + add) + ' ' + WU[w][k === null ? 1 : 0]; });
     $('liveMode').textContent = (avg === 'S' ? 'Характеристика S (τ = 1 с)' : 'Leq с момента сброса: ' + fmt(live.nsum * LIVE_HOP / FS, 0) + ' с') +
       (live.peak >= 0.999 ? ' · ПЕРЕГРУЗКА микрофона' : '') + (k === null ? ' · без калибровки' : '');
     if (avg === 'S' && Date.now() - peakReset > 3000) { live.peak = 0; peakReset = Date.now(); }
@@ -358,6 +361,10 @@
   }
   segment('viewSeg', 'v', function (v) { view = v; });
   segment('avgSeg', 'a', function (a) { avg = a; });
+  var wsel = 'A';
+  try { var ws = localStorage.getItem('shumomer.weight'); if (ws === 'C' || ws === 'Z') wsel = ws; } catch (e) {}
+  document.querySelectorAll('#wSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.w === wsel); });
+  segment('wSeg', 'w', function (w) { wsel = w; try { localStorage.setItem('shumomer.weight', w); } catch (e) {} });
   var mode = 'fan_on';
   segment('modeSeg', 'm', function (m) { mode = m; });
   $('leqReset').onclick = function () { if (live) live.reset(); dirty = true; };
